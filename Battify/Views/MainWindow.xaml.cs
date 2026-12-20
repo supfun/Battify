@@ -36,6 +36,12 @@ namespace Battify
 
         public bool isShown = false;
 
+        // 低电量提醒阈值（%）
+        private const int LowBatteryThreshold = 20;
+
+        // 本次低电量是否已提醒过，电量回升或插电后复位，避免重复弹窗
+        private bool lowBatteryAlerted = false;
+
         // NotifyIcon
         /* public NotifyIcon battIcon = new NotifyIcon(); */
 
@@ -141,6 +147,7 @@ namespace Battify
                             if (Settings.Default.mute == false) snd.Play();
 
                             plugged = true;
+                            lowBatteryAlerted = false; // 插电后复位低电量提醒
                         }
                         else if (status.ACLineStatus == 0)
                         {
@@ -166,6 +173,9 @@ namespace Battify
                         UpdateIcon(percentage);
                         // DrawBattery(percentage, plugged);
                         UpdateValue();
+
+                        // 电量低于阈值时弹窗提醒
+                        CheckLowBattery();
                     }
                 }
 
@@ -256,8 +266,8 @@ namespace Battify
 
         private CancellationTokenSource cts = new CancellationTokenSource();
 
-        // 팝업 수행 (표시 후 5초 동안 대기 후 숨김)
-        public async void PerformPopup()
+        // 팝업 수행 (기본: 5초 후 자동 숨김, autoClose=false면 더블클릭으로 직접 닫을 때까지 유지)
+        public async void PerformPopup(bool autoClose = true)
         {
             // nopopup이 true이면 팝업을 표시하지 않음
             if (Settings.Default.nopopup)
@@ -271,6 +281,13 @@ namespace Battify
             try
             {
                 ShowPopup(); // 팝업 표시
+
+                if (!autoClose)
+                {
+                    // 低电量提示不自动收起，等待用户双击关闭
+                    return;
+                }
+
                 await Task.Delay(TimeSpan.FromSeconds(5), cts.Token); // 5초 동안 대기
                 ClosePopup(); // 팝업 숨기기
             }
@@ -278,6 +295,27 @@ namespace Battify
             {
                 // 작업이 취소되면 아무것도 하지 않음
             }
+        }
+
+        /// <summary>
+        /// 电量低于 20% 且未充电时弹窗提示，每次跌破阈值只提醒一次。
+        /// </summary>
+        private void CheckLowBattery()
+        {
+            // 无电池或电量无效；已插电；电量回升到阈值及以上：复位提醒标记
+            if (percentage < 0 || percentage > 100 || plugged || percentage >= LowBatteryThreshold)
+            {
+                lowBatteryAlerted = false;
+                return;
+            }
+
+            if (lowBatteryAlerted)
+            {
+                return;
+            }
+
+            lowBatteryAlerted = true;
+            PerformPopup(false); // 低电量提示不自动收起，双击关闭
         }
 
 
