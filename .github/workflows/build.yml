@@ -30,3 +30,10 @@ jobs:
 
       - name: Build app
         run: msbuild Battify/Battify.csproj /m /p:Configuration=Release /p:Platform=AnyCPU /p:RestoreIgnoreFailedSources=true
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: Battify-exe
+          path: Battify/Battify/bin/Release/net48/
+          if-no-files-found: error
